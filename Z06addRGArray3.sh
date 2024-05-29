@@ -27,7 +27,7 @@ source activate bawmem2
 #module load java/jdk-20.0.2
 
 cd /home/hbecher/scratch/BSFmapcall
-samtools addreplacerg -@ 7 -r 'ID:G$SGE_TASK_ID' -r 'LB:G$SGE_TASK_ID' -r 'SM:G$SGE_TASK_ID' -o S"$SGE_TASK_ID"ndsg.bam S"$SGE_TASK_ID"nds.bam
+samtools addreplacerg -@ 7 -r ID:G$SGE_TASK_ID -r LB:G$SGE_TASK_ID -r SM:G$SGE_TASK_ID -o S"$SGE_TASK_ID"ndsg.bam S"$SGE_TASK_ID"nds.bam
 
 echo "#####################################"
 echo "Done."
