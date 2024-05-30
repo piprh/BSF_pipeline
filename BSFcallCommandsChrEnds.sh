@@ -1,0 +1,22 @@
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051849.1:222000000-222122703 -v VCFs/S1_0223.vcf S1ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051850.1:191000000-191142057 -v VCFs/S1_0415.vcf S1ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051851.1:180000000-180357958 -v VCFs/S1_0596.vcf S1ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051852.1:173000000-173077783 -v VCFs/S1_0770.vcf S1ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051853.1:116000000-116824456 -v VCFs/S1_0887.vcf S1ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051854.1:103000000-103444952 -v VCFs/S1_0991.vcf S1ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051855.1:15000000-15435017 -v VCFs/S1_1007.vcf S1ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051849.1:222000000-222122703 -v VCFs/S2_0223.vcf S2ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051850.1:191000000-191142057 -v VCFs/S2_0415.vcf S2ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051851.1:180000000-180357958 -v VCFs/S2_0596.vcf S2ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051852.1:173000000-173077783 -v VCFs/S2_0770.vcf S2ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051853.1:116000000-116824456 -v VCFs/S2_0887.vcf S2ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051854.1:103000000-103444952 -v VCFs/S2_0991.vcf S2ndsg.bam
+freebayes -f gnm/genome.fa -p 100 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051855.1:15000000-15435017 -v VCFs/S2_1007.vcf S2ndsg.bam
+freebayes -f gnm/genome.fa -p 48 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051849.1:222000000-222122703 -v VCFs/S3_0223.vcf S3ndsg.bam
+freebayes -f gnm/genome.fa -p 48 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051850.1:191000000-191142057 -v VCFs/S3_0415.vcf S3ndsg.bam
+freebayes -f gnm/genome.fa -p 48 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051851.1:180000000-180357958 -v VCFs/S3_0596.vcf S3ndsg.bam
+freebayes -f gnm/genome.fa -p 48 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051852.1:173000000-173077783 -v VCFs/S3_0770.vcf S3ndsg.bam
+freebayes -f gnm/genome.fa -p 48 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051853.1:116000000-116824456 -v VCFs/S3_0887.vcf S3ndsg.bam
+freebayes -f gnm/genome.fa -p 48 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051854.1:103000000-103444952 -v VCFs/S3_0991.vcf S3ndsg.bam
+freebayes -f gnm/genome.fa -p 48 --use-best-n-alleles 2 --pooled-discrete --haplotype-length 0 --min-alternate-fraction 0.05 -r NC_051855.1:15000000-15435017 -v VCFs/S3_1007.vcf S3ndsg.bam
+
