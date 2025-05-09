@@ -112,6 +112,9 @@ estimateNe(
 #  73.26435   60.74273   73.98854 
 
 
+
+# HiPer -------------------------------------------------------------------
+
 # adding actual depth from VCF did not change much compared to using 100
 estimateNe(
   p0=datRel4$HF23,
@@ -137,10 +140,13 @@ estimateNe(
   method = c("P.planII", "W.planII", "JR.planII"),
   poolSize = c(50,50)
 )
-' Nw.planII Njr.planII  Np.planII 
+# Nw.planII Njr.planII  Np.planII 
 #  22.50871   19.24829   18.17730 
 
 
+
+
+# Windowed ----------------------------------------------------------------
 
 
 
@@ -159,8 +165,6 @@ nejf10m <- estimateWndNe(chr= datRel$CHR,
 
 
 
-
-# HiPer -------------------------------------------------------------------
 
 
 
