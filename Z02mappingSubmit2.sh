@@ -22,13 +22,13 @@ echo "Starting..."
 date
 echo "#####################################"
 
-module load roslin/miniconda/23.3.1
-source activate bawmem2
+module load miniforge #PH-290925 Eddie migrating from Anaconda to Miniforge3
+source activate bawmem2 
 
-cd /home/hbecher/scratch/BSFmapcall
+mkdir -p /home/$(whoami)/scratch && cd $_ #PH-290925 Make directory and migrate into it
 #bwa-mem2 index -p ref GCF_905115235.1_iHerIll2.2.curated.20191125_genomic.fna.gz
 
-bwa-mem2 mem -t 12 ref S2f.fq.gz S2r.fq.gz | samtools view -@ 4 -b > S2.bam
+bwa-mem2 mem -t 12 ref S2reads10M_1.fq.gz  Sreads10M_2.fq.gz | samtools view -@ 4 -b > S2.bam #PH-290925 10M test files input
 
 
 echo "#####################################"
