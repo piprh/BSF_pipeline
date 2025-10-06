@@ -9,3 +9,9 @@
 */*o[0-9]{8}
 ref*
 *.fna.gz
+
+#Folders
+data/
+.snakemake/
+cluster_logs/
+gnm/

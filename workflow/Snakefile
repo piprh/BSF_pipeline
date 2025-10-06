@@ -1,0 +1,77 @@
+SAMPLES = ["S1", "S2", "S3"]
+
+rule all:
+    input:
+        expand("data/{sample}nd.bam", sample=SAMPLES)
+
+rule bwa_index:
+	input:
+		"data/genome.fa"
+	output:
+		"data/genome.0123",
+		"data/genome.amb",
+		"data/genome.ann",
+		"data/genome.bwt.2bit.64",
+		"data/genome.pac"
+	conda:
+		"bawmem2"
+	resources:
+		runtime = 30,
+		threads = 2,
+		mem_mb = 30000
+	shell:
+		"bwa-mem2 index -p data/genome {input}"
+rule bwa_map:
+	input:
+		index="data/genome.bwt.2bit.64",
+		sample1="data/{sample}reads10M_1.fq.gz",
+		sample2="data/{sample}reads10M_2.fq.gz"
+	output:
+		temp("data/{sample}.bam")
+	conda:
+		"bawmem2"
+	resources:
+		runtime = 30,
+		mem_mb = 30000
+	shell:
+		"bwa-mem2 mem data/genome {input.sample1} {input.sample2} | samtools view -b > {output}"
+
+rule sort_name:
+	input:
+		"data/{sample}.bam"
+	output:
+		temp("data/{sample}n.bam")
+	conda:
+		"bawmem2"
+	resources:
+		runtime = 10,
+		mem_mb = 8000
+	shell:
+		"samtools sort -n -o {output} {input}"
+
+rule dups:
+	input:
+		"data/{sample}n.bam"
+	output:
+		bam=temp("data/{sample}nd.bam"),
+		metrics = temp("data/{sample}nd.metrics.txt")
+	conda:
+		"bawmem2"
+	envmodules:
+		"java"
+	resources:
+		runtime = 10,
+		mem_mb = 8000
+	params:
+		extra = "--ASSUME_SORT_ORDER queryname --SORTING_COLLECTION_SIZE_RATIO 0.15",
+		# Path to picard jar file
+		pjar = "/exports/cmvm/eddie/eb/groups/HighlanderLab/anaconda/envs/bawmem2/share/picard-3.0.0-0/picard.jar"
+	shell:
+		"java -jar {params.pjar}"
+		" MarkDuplicates"
+        " --INPUT {input}"  # Input bam(s)
+        " --OUTPUT {output.bam}"  # Output bam
+        " --METRICS_FILE {output.metrics}"  # Output metrics
+		" {params.extra}"  # Defined parameters
+    
+		
