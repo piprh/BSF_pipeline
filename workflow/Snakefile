@@ -2,7 +2,7 @@ SAMPLES = ["S1", "S2", "S3"]
 
 rule all:
     input:
-        expand("data/{sample}nd.bam", sample=SAMPLES)
+        expand("data/{sample}ndsg.bam.bai", sample=SAMPLES)
 
 rule bwa_index:
 	input:
@@ -74,4 +74,59 @@ rule dups:
         " --METRICS_FILE {output.metrics}"  # Output metrics
 		" {params.extra}"  # Defined parameters
     
+rule sort_pos:
+	input:
+		"data/{sample}nd.bam"
+	output:
+		temp("data/{sample}nds.bam")
+	conda:
+		"bawmem2"
+	resources:
+		runtime = 20,
+		mem_mb = 8000
+	shell:
+		"samtools sort -o {output} {input}"
+
+rule add_RG_array:
+	input:
+		"data/{sample}nds.bam"
+	output:
+		"data/{sample}ndsg.bam"
+	conda:
+		"bawmem2"
+	resources:
+		runtime = 30,
+		mem_mb = 10000
+	shell:
+		"samtools addreplacerg"
+		" -r ID:G{wildcards.sample} -r LB:G{wildcards.sample} -r SM:G{wildcards.sample} "
+		"-o {output} {input}"
 		
+rule index_bam:
+	input:
+		"data/{sample}ndsg.bam"
+	output:
+		"data/{sample}ndsg.bam.bai"
+	conda:
+		"bawmem2"
+	resources:
+		runtime = 30,
+		mem_mb = 10000
+	shell:
+		"samtools index {input}"
+
+#rule call_array:
+#	input:
+#	output:
+#	conda:
+#		"freebayes"
+#	resources:
+#		runtime = 30,
+#		mem_mb = 30000
+#	shell:
+#		"freebayes -f data/genome.fa"
+#		" -p 100 -- use-best-n-alleles 2 --pooled-discrete"
+#		" --haplotype-length 0 --min-alternate-fraction 0.05"
+#		" -r NC_051849.1:0-1000000 -v"
+#		" {output} {input}"
+
