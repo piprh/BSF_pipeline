@@ -1,12 +1,14 @@
 SAMPLES = ["S1", "S2", "S3"]
+REGION_SIZE = 1000000
+REFERENCE = "data/genome.fa"
 
 rule all:
-    input:
-        expand("data/{sample}ndsg.bam.bai", sample=SAMPLES)
+	input:
+		expand("data/{sample}_all_regions.txt", sample=SAMPLES)
 
 rule bwa_index:
 	input:
-		"data/genome.fa"
+		ref=REFERENCE
 	output:
 		"data/genome.0123",
 		"data/genome.amb",
@@ -20,7 +22,7 @@ rule bwa_index:
 		threads = 2,
 		mem_mb = 30000
 	shell:
-		"bwa-mem2 index -p data/genome {input}"
+		"bwa-mem2 index -p data/genome {input.ref}"
 rule bwa_map:
 	input:
 		index="data/genome.bwt.2bit.64",
@@ -99,7 +101,7 @@ rule add_RG_array:
 		mem_mb = 10000
 	shell:
 		"samtools addreplacerg"
-		" -r ID:G{wildcards.sample} -r LB:G{wildcards.sample} -r SM:G{wildcards.sample} "
+		" -r ID:G{wildcards.sample} -r LB:G{wildcards.sample} -r SM:G{wildcards.sample} " ##
 		"-o {output} {input}"
 		
 rule index_bam:
@@ -115,18 +117,69 @@ rule index_bam:
 	shell:
 		"samtools index {input}"
 
-#rule call_array:
-#	input:
-#	output:
-#	conda:
-#		"freebayes"
-#	resources:
-#		runtime = 30,
-#		mem_mb = 30000
-#	shell:
-#		"freebayes -f data/genome.fa"
-#		" -p 100 -- use-best-n-alleles 2 --pooled-discrete"
-#		" --haplotype-length 0 --min-alternate-fraction 0.05"
-#		" -r NC_051849.1:0-1000000 -v"
-#		" {output} {input}"
+#Checkpoint - a number of regions files are created in directory 'data/regions'
+#Files used as input for the freebayes variant calling
+checkpoint generate_regions:
+	input:
+		"data/{sample}ndsg.bam"
+	output:
+		directory("data/regions/{sample}")
+	conda:
+		"bawmem2"
+	shell:
+		"bash workflow/scripts/generate_regions.sh {input} {REGION_SIZE} {output}"
 
+# input function for rule aggregate_regions, 
+# return paths to all files produced by the checkpoint 'generate_regions'
+def aggregate_regions(wildcards):
+	checkpoint_output = checkpoints.generate_regions.get(**wildcards).output[0]
+	glob_pattern = glob_wildcards(os.path.join(checkpoint_output, "{chromosome}.{i}.bam"))
+
+	return expand("data/regions/{sample}/{chromosome}.{i}.bam", 
+		sample=SAMPLES, 
+		chromosome=glob_pattern.chromosome, 
+		i=glob_pattern.i)
+
+rule aggregate_regions:
+	input:
+		aggregate_regions
+	output:
+		"data/{sample}_all_regions.txt"
+	shell:
+		"cat {input} > {output}"
+
+rule variant_calling_freebayes:
+	input:
+		bams = expand("data/{sample}ndsg.bam", sample=SAMPLES),
+		index = expand("data/{sample}ndsg.bam.bai", sample=SAMPLES),
+		ref = REFERENCE,
+		samples = "data/all_regions.txt",
+		regions = "data/regions/{sample}.{chromosome}.{i}.bam"
+	output:
+		"data/variants/vcfs/{chromosome}/variants.{i}.vcf"
+	log:
+        "logs/variant_calling_freebayes/{chromosome}.{i}.log"
+	conda:
+		"freebayes"
+	shell:
+		"freebayes -f {input.ref}"
+		" -t {input.regions} -L {input.samples}"
+		" -p 100 -- use-best-n-alleles 2 --pooled-discrete"
+		" --haplotype-length 0 --min-alternate-fraction 0.05"
+		" > {output} 2> {log}"
+
+# rule VariantCallingFreebayes:
+#     input:
+#         bams = expand("resources/alignments/{sample}.bam", sample=samples),
+#         index = expand("resources/alignments/{sample}.bam.bai", sample=samples),
+#         ref = reference,
+#         samples = bamlist,
+#         regions = "resources/regions/genome.{chrom}.region.{i}.bed"
+#     output:
+#         temp("results/variants/vcfs/{chrom}/variants.{i}.vcf")
+#     log:
+#         "logs/VariantCallingFreebayes/{chrom}.{i}.log"
+#     conda:
+#         "../envs/freebayes-env.yaml"
+#     threads:1
+#     shell:	"freebayes -f {input.ref} -t {input.regions} -L {input.samples} > {output} 2> {log}"
