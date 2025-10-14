@@ -1,11 +1,15 @@
 SAMPLES = ["S1", "S2", "S3"]
 REGION_SIZE = 1000000
 REFERENCE = "data/genome.fa"
+PLOIDY = {"S1": 100, "S2": 100, "S3": 49}  # Variable ploidy values
+wildcard_constraints:
+	sample="|".join(SAMPLES)
 
 rule all:
 	input:
-		expand("data/{sample}_all_regions.txt", sample=SAMPLES)
-
+		expand("{sample}_{region}.filt.vcf", sample=SAMPLES, region = "NC_035232.1_1"),
+		"data/all_regions.txt"
+		
 rule bwa_index:
 	input:
 		ref=REFERENCE
@@ -19,15 +23,15 @@ rule bwa_index:
 		"bawmem2"
 	resources:
 		runtime = 30,
-		threads = 2,
-		mem_mb = 30000
+		mem_mb = 40000
 	shell:
 		"bwa-mem2 index -p data/genome {input.ref}"
+
 rule bwa_map:
 	input:
 		index="data/genome.bwt.2bit.64",
-		sample1="data/{sample}reads10M_1.fq.gz",
-		sample2="data/{sample}reads10M_2.fq.gz"
+		sample1="data/{sample}_reads10M_1.fq.gz",
+		sample2="data/{sample}_reads10M_2.fq.gz"
 	output:
 		temp("data/{sample}.bam")
 	conda:
@@ -37,6 +41,14 @@ rule bwa_map:
 		mem_mb = 30000
 	shell:
 		"bwa-mem2 mem data/genome {input.sample1} {input.sample2} | samtools view -b > {output}"
+
+rule write_bam_list:
+	input:
+		expand("data/{sample}.bam", sample=SAMPLES)
+	output:
+		"data/bamlist.txt"
+	shell:
+		"printf '%s\n' {input} > {output}"
 
 rule sort_name:
 	input:
@@ -63,7 +75,7 @@ rule dups:
 		"java"
 	resources:
 		runtime = 10,
-		mem_mb = 8000
+		mem_mb = 15000
 	params:
 		extra = "--ASSUME_SORT_ORDER queryname --SORTING_COLLECTION_SIZE_RATIO 0.15",
 		# Path to picard jar file
@@ -121,52 +133,77 @@ rule index_bam:
 #Files used as input for the freebayes variant calling
 checkpoint generate_regions:
 	input:
-		"data/{sample}ndsg.bam"
+		"data/S1ndsg.bam"
+		"data/S1ndsg.bam.bai"
 	output:
-		directory("data/regions/{sample}")
+		directory("data/regions")
 	conda:
 		"bawmem2"
 	shell:
-		"bash workflow/scripts/generate_regions.sh {input} {REGION_SIZE} {output}"
+		"bash scripts/generate_regions.sh {input} {REGION_SIZE} {output}"
 
 # input function for rule aggregate_regions, 
 # return paths to all files produced by the checkpoint 'generate_regions'
 def aggregate_regions(wildcards):
-	checkpoint_output = checkpoints.generate_regions.get(**wildcards).output[0]
-	glob_pattern = glob_wildcards(os.path.join(checkpoint_output, "{chromosome}.{i}.bam"))
 
-	return expand("data/regions/{sample}/{chromosome}.{i}.bam", 
-		sample=SAMPLES, 
-		chromosome=glob_pattern.chromosome, 
-		i=glob_pattern.i)
+	checkpoint_output = checkpoints.generate_regions.get(**wildcards).output[0]
+	regions = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
+
+	return expand("data/regions/{region}.bed", 
+		region=regions)
 
 rule aggregate_regions:
 	input:
-		aggregate_regions
+		bedfiles=aggregate_regions,
+		all_samples=expand("data/{sample}ndsg.bam", sample=SAMPLES)
 	output:
-		"data/{sample}_all_regions.txt"
+		"data/all_regions.txt"
 	shell:
-		"cat {input} > {output}"
+		"cat {input.bedfiles} > {output}"
 
 rule variant_calling_freebayes:
 	input:
-		bams = expand("data/{sample}ndsg.bam", sample=SAMPLES),
-		index = expand("data/{sample}ndsg.bam.bai", sample=SAMPLES),
+		bams = "data/{sample}ndsg.bam",
+		index = "data/{sample}ndsg.bam.bai",
 		ref = REFERENCE,
-		samples = "data/all_regions.txt",
-		regions = "data/regions/{sample}.{chromosome}.{i}.bam"
+		bam_list = "data/bamlist.txt",
+		regions = "data/regions/{region}.bed"
 	output:
-		"data/variants/vcfs/{chromosome}/variants.{i}.vcf"
+		"data/variants/vcfs/{sample}_variants_{region}.vcf"
 	log:
-        "logs/variant_calling_freebayes/{chromosome}.{i}.log"
+		"logs/VariantCallingFreebayes/{sample}_{region}.log"
+	params:
+		ploidy = lambda wildcards: PLOIDY[wildcards.sample]
 	conda:
 		"freebayes"
 	shell:
 		"freebayes -f {input.ref}"
-		" -t {input.regions} -L {input.samples}"
-		" -p 100 -- use-best-n-alleles 2 --pooled-discrete"
+		" -t {input.regions} -L {input.bam_list}"
+		" -p {params.ploidy} --use-best-n-alleles 2 --pooled-discrete"
 		" --haplotype-length 0 --min-alternate-fraction 0.05"
 		" > {output} 2> {log}"
+
+rule filter_vcf:
+	input:
+		"data/variants/vcfs/{sample}_variants_{region}.vcf"
+	output:
+		"{sample}_{region}.filt.vcf"
+	envmodules:
+		"bcftools"
+	shell:
+		"bcftools filter -i 'QUAL>10' -o {output} {input}"
+
+rule concat_vcfs:
+	input:
+		vcfs = expand("{sample}_{region}.filt.vcf", 
+			region=glob_wildcards("data/regions/{region}.bed").region,
+			sample=SAMPLES)
+	output:
+		"{sample}.filt.vcf"
+	envmodules:
+		"bcftools"
+	shell:
+		"bcftools concat -o {output} {input.vcfs}"
 
 # rule VariantCallingFreebayes:
 #     input:

@@ -13,5 +13,7 @@ ref*
 #Folders
 data/
 .snakemake/
+.cluster_status/
 cluster_logs/
 gnm/
+workflow/logs/
