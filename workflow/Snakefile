@@ -3,11 +3,12 @@ REGION_SIZE = 1000000
 REFERENCE = "data/genome.fa"
 PLOIDY = {"S1": 100, "S2": 100, "S3": 49}  # Variable ploidy values
 wildcard_constraints:
-	sample="|".join(SAMPLES)
+	sample="|".join(SAMPLES),
+	region = r".*\.[0-9]+-[0-9]+" # e.g. NC_035232.1-1
 
 rule all:
 	input:
-		expand("data/vcfs/{sample}_{region}.filt.vcf", sample=SAMPLES, region = "NC_035232.1_1")
+		expand("data/vcfs/{sample}.filt.concat.vcf", sample=SAMPLES)
 		
 rule bwa_index:
 	input:
@@ -132,33 +133,14 @@ rule write_bam_list:
 #Files used as input for the freebayes variant calling
 checkpoint generate_regions:
 	input:
-		"data/S1ndsg.bam"
-		"data/S1ndsg.bam.bai"
+		bam="data/S1ndsg.bam",
+		bai="data/S1ndsg.bam.bai"
 	output:
 		directory("data/regions")
 	conda:
 		"bawmem2"
 	shell:
-		"bash scripts/generate_regions.sh {input} {REGION_SIZE} {output}"
-
-# # input function for rule aggregate_regions, 
-# # return paths to all files produced by the checkpoint 'generate_regions'
-# def aggregate_regions(wildcards):
-
-# 	checkpoint_output = checkpoints.generate_regions.get(**wildcards).output[0]
-# 	regions = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
-
-# 	return expand("data/regions/{region}.bed", 
-# 		region=regions)
-
-# rule aggregate_regions:
-# 	input:
-# 		bedfiles=aggregate_regions,
-# 		all_samples=expand("data/{sample}ndsg.bam", sample=SAMPLES)
-# 	output:
-# 		"data/all_regions.txt"
-# 	shell:
-# 		"cat {input.bedfiles} > {output}"
+		"bash scripts/generate_regions.sh {input.bam} {REGION_SIZE} {output}"
 
 rule variant_calling_freebayes:
 	input:
@@ -168,9 +150,9 @@ rule variant_calling_freebayes:
 		bam_list = "data/bamlist.txt",
 		regions = "data/regions/{region}.bed"
 	output:
-		"data/vcfs/{sample}_variants_{region}.vcf"
+		temp("data/vcfs/{sample}.split.{region}.vcf")
 	log:
-		"logs/VariantCallingFreebayes/{sample}_{region}.log"
+		"logs/VariantCallingFreebayes/{sample}.split.{region}.log"
 	params:
 		ploidy = lambda wildcards: PLOIDY[wildcards.sample]
 	conda:
@@ -184,22 +166,44 @@ rule variant_calling_freebayes:
 
 rule filter_vcf:
 	input:
-		"data/vcfs/{sample}_variants_{region}.vcf"
+		"data/vcfs/{sample}.split.{region}.vcf"
 	output:
-		"data/vcfs/{sample}_{region}.filt.vcf"
-	conda:
-		"bcftools"
+		"data/vcfs/{sample}.split.{region}.filt.vcf"
+	envmodules:
+		"roslin/bcftools/1.20"
 	shell:
 		"bcftools filter -i 'QUAL>10' -o {output} {input}"
 
+# Input function for rule concat_vcfs #
+# 'region' wildcard is produced by the checkpoint 'generate_regions' (e.g. NC_035232.1-1)
+# this function gets the regions and plugs this into the vcf files
+# returns a list of vcf files to be concatenated
+
+def regions_for_concat(wildcards):
+	checkpoint_output = checkpoints.generate_regions.get(sample=wildcards.sample).output[0]
+	REGIONS = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
+
+	return expand("data/vcfs/{{sample}}.split.{region}.filt.vcf",
+		region=REGIONS)
+
 rule concat_vcfs:
 	input:
-		vcfs = expand("data/vcfs/{sample}_{region}.filt.vcf", 
-			region=glob_wildcards("data/regions/{region}.bed").region,
-			sample=SAMPLES)
+		vcfs = regions_for_concat
 	output:
-		"data/vcfs/{sample}.filt.vcf"
+		"data/vcfs/{sample}.filt.concat.vcf"
 	conda:
 		"bcftools"
 	shell:
+		"echo {input.vcfs} && "
 		"bcftools concat -o {output} {input.vcfs}"
+
+rule compress_vcf:
+	input:
+		"data/vcfs/{sample}.filt.concat.vcf"
+	output:
+		"data/vcfs/{sample}.vcf.gz"
+	conda:
+		"bcftools"
+	shell:
+		"bgzip -c {input} > {output} &&"
+		" bcftools index {output}"

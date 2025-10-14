@@ -28,7 +28,7 @@ do
             end=$chr_length
         fi
 
-        output_chunk="${output_dir}/${chromosome}_${chunk_i}.bed"
+        output_chunk="${output_dir}/${chromosome}-${chunk_i}.bed"
         printf "%s\t%d\t%d\n" "$chromosome" "$start" "$end" > "$output_chunk"
         start=${end}
         chunk_i=$((chunk_i + 1))
