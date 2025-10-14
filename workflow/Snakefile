@@ -7,8 +7,7 @@ wildcard_constraints:
 
 rule all:
 	input:
-		expand("{sample}_{region}.filt.vcf", sample=SAMPLES, region = "NC_035232.1_1"),
-		"data/all_regions.txt"
+		expand("data/vcfs/{sample}_{region}.filt.vcf", sample=SAMPLES, region = "NC_035232.1_1")
 		
 rule bwa_index:
 	input:
@@ -41,14 +40,6 @@ rule bwa_map:
 		mem_mb = 30000
 	shell:
 		"bwa-mem2 mem data/genome {input.sample1} {input.sample2} | samtools view -b > {output}"
-
-rule write_bam_list:
-	input:
-		expand("data/{sample}.bam", sample=SAMPLES)
-	output:
-		"data/bamlist.txt"
-	shell:
-		"printf '%s\n' {input} > {output}"
 
 rule sort_name:
 	input:
@@ -129,6 +120,14 @@ rule index_bam:
 	shell:
 		"samtools index {input}"
 
+rule write_bam_list:
+	input:
+		expand("data/{sample}ndsg.bam", sample=SAMPLES)
+	output:
+		"data/bamlist.txt"
+	shell:
+		"printf '%s\n' {input} > {output}"
+
 #Checkpoint - a number of regions files are created in directory 'data/regions'
 #Files used as input for the freebayes variant calling
 checkpoint generate_regions:
@@ -142,24 +141,24 @@ checkpoint generate_regions:
 	shell:
 		"bash scripts/generate_regions.sh {input} {REGION_SIZE} {output}"
 
-# input function for rule aggregate_regions, 
-# return paths to all files produced by the checkpoint 'generate_regions'
-def aggregate_regions(wildcards):
+# # input function for rule aggregate_regions, 
+# # return paths to all files produced by the checkpoint 'generate_regions'
+# def aggregate_regions(wildcards):
 
-	checkpoint_output = checkpoints.generate_regions.get(**wildcards).output[0]
-	regions = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
+# 	checkpoint_output = checkpoints.generate_regions.get(**wildcards).output[0]
+# 	regions = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
 
-	return expand("data/regions/{region}.bed", 
-		region=regions)
+# 	return expand("data/regions/{region}.bed", 
+# 		region=regions)
 
-rule aggregate_regions:
-	input:
-		bedfiles=aggregate_regions,
-		all_samples=expand("data/{sample}ndsg.bam", sample=SAMPLES)
-	output:
-		"data/all_regions.txt"
-	shell:
-		"cat {input.bedfiles} > {output}"
+# rule aggregate_regions:
+# 	input:
+# 		bedfiles=aggregate_regions,
+# 		all_samples=expand("data/{sample}ndsg.bam", sample=SAMPLES)
+# 	output:
+# 		"data/all_regions.txt"
+# 	shell:
+# 		"cat {input.bedfiles} > {output}"
 
 rule variant_calling_freebayes:
 	input:
@@ -169,7 +168,7 @@ rule variant_calling_freebayes:
 		bam_list = "data/bamlist.txt",
 		regions = "data/regions/{region}.bed"
 	output:
-		"data/variants/vcfs/{sample}_variants_{region}.vcf"
+		"data/vcfs/{sample}_variants_{region}.vcf"
 	log:
 		"logs/VariantCallingFreebayes/{sample}_{region}.log"
 	params:
@@ -185,38 +184,22 @@ rule variant_calling_freebayes:
 
 rule filter_vcf:
 	input:
-		"data/variants/vcfs/{sample}_variants_{region}.vcf"
+		"data/vcfs/{sample}_variants_{region}.vcf"
 	output:
-		"{sample}_{region}.filt.vcf"
-	envmodules:
+		"data/vcfs/{sample}_{region}.filt.vcf"
+	conda:
 		"bcftools"
 	shell:
 		"bcftools filter -i 'QUAL>10' -o {output} {input}"
 
 rule concat_vcfs:
 	input:
-		vcfs = expand("{sample}_{region}.filt.vcf", 
+		vcfs = expand("data/vcfs/{sample}_{region}.filt.vcf", 
 			region=glob_wildcards("data/regions/{region}.bed").region,
 			sample=SAMPLES)
 	output:
-		"{sample}.filt.vcf"
-	envmodules:
+		"data/vcfs/{sample}.filt.vcf"
+	conda:
 		"bcftools"
 	shell:
 		"bcftools concat -o {output} {input.vcfs}"
-
-# rule VariantCallingFreebayes:
-#     input:
-#         bams = expand("resources/alignments/{sample}.bam", sample=samples),
-#         index = expand("resources/alignments/{sample}.bam.bai", sample=samples),
-#         ref = reference,
-#         samples = bamlist,
-#         regions = "resources/regions/genome.{chrom}.region.{i}.bed"
-#     output:
-#         temp("results/variants/vcfs/{chrom}/variants.{i}.vcf")
-#     log:
-#         "logs/VariantCallingFreebayes/{chrom}.{i}.log"
-#     conda:
-#         "../envs/freebayes-env.yaml"
-#     threads:1
-#     shell:	"freebayes -f {input.ref} -t {input.regions} -L {input.samples} > {output} 2> {log}"
