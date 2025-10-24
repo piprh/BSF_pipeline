@@ -16,4 +16,4 @@ data/
 .cluster_status/
 cluster_logs/
 gnm/
-workflow/logs/
+logs/

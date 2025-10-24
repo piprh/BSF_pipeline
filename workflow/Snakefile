@@ -1,52 +1,57 @@
+__author__ = "Pip Hill"
+__version__ = "1.0.0"
+
+
 SAMPLES = ["S1", "S2", "S3"]
 REGION_SIZE = 1000000
-REFERENCE = "data/genome.fa"
-PLOIDY = {"S1": 100, "S2": 100, "S3": 49}  # Variable ploidy values
+REFERENCE = "workflow/data/genome.fa"
+PLOIDY = {"S1": 100, "S2": 100, "S3": 48}  # Variable ploidy values
 wildcard_constraints:
 	sample="|".join(SAMPLES),
 	region = r".*\.[0-9]+-[0-9]+" # e.g. NC_035232.1-1
 
 rule all:
 	input:
-		expand("data/vcfs/{sample}.filt.concat.vcf", sample=SAMPLES)
+		expand("workflow/data/{sample}ndsg.bam", sample=SAMPLES),
+		"workflow/data/all_samples.fcmROI.vcf.gz"
 		
 rule bwa_index:
 	input:
 		ref=REFERENCE
 	output:
-		"data/genome.0123",
-		"data/genome.amb",
-		"data/genome.ann",
-		"data/genome.bwt.2bit.64",
-		"data/genome.pac"
+		"workflow/data/genome.0123",
+		"workflow/data/genome.amb",
+		"workflow/data/genome.ann",
+		"workflow/data/genome.bwt.2bit.64",
+		"workflow/data/genome.pac"
 	conda:
 		"bawmem2"
 	resources:
 		runtime = 30,
 		mem_mb = 40000
 	shell:
-		"bwa-mem2 index -p data/genome {input.ref}"
+		"bwa-mem2 index -p workflow/data/genome {input.ref}"
 
 rule bwa_map:
 	input:
-		index="data/genome.bwt.2bit.64",
-		sample1="data/{sample}_reads10M_1.fq.gz",
-		sample2="data/{sample}_reads10M_2.fq.gz"
+		index="workflow/data/genome.bwt.2bit.64",
+		sample1="workflow/data/{sample}_reads10M_1.fq.gz",
+		sample2="workflow/data/{sample}_reads10M_2.fq.gz"
 	output:
-		temp("data/{sample}.bam")
+		temp("workflow/data/{sample}.bam")
 	conda:
 		"bawmem2"
 	resources:
 		runtime = 30,
 		mem_mb = 30000
 	shell:
-		"bwa-mem2 mem data/genome {input.sample1} {input.sample2} | samtools view -b > {output}"
+		"bwa-mem2 mem workflow/data/genome {input.sample1} {input.sample2} | samtools view -b > {output}"
 
 rule sort_name:
 	input:
-		"data/{sample}.bam"
+		"workflow/data/{sample}.bam"
 	output:
-		temp("data/{sample}n.bam")
+		temp("workflow/data/{sample}n.bam")
 	conda:
 		"bawmem2"
 	resources:
@@ -57,10 +62,10 @@ rule sort_name:
 
 rule dups:
 	input:
-		"data/{sample}n.bam"
+		"workflow/data/{sample}n.bam"
 	output:
-		bam=temp("data/{sample}nd.bam"),
-		metrics = temp("data/{sample}nd.metrics.txt")
+		bam = temp("workflow/data/{sample}nd.bam"),
+		metrics = temp("workflow/data/{sample}nd.metrics.txt")
 	conda:
 		"bawmem2"
 	envmodules:
@@ -82,9 +87,9 @@ rule dups:
     
 rule sort_pos:
 	input:
-		"data/{sample}nd.bam"
+		"workflow/data/{sample}nd.bam"
 	output:
-		temp("data/{sample}nds.bam")
+		temp("workflow/data/{sample}nds.bam")
 	conda:
 		"bawmem2"
 	resources:
@@ -95,9 +100,9 @@ rule sort_pos:
 
 rule add_RG_array:
 	input:
-		"data/{sample}nds.bam"
+		"workflow/data/{sample}nds.bam"
 	output:
-		"data/{sample}ndsg.bam"
+		"workflow/data/{sample}ndsg.bam"
 	conda:
 		"bawmem2"
 	resources:
@@ -110,9 +115,9 @@ rule add_RG_array:
 		
 rule index_bam:
 	input:
-		"data/{sample}ndsg.bam"
+		"workflow/data/{sample}ndsg.bam"
 	output:
-		"data/{sample}ndsg.bam.bai"
+		"workflow/data/{sample}ndsg.bam.bai"
 	conda:
 		"bawmem2"
 	resources:
@@ -121,89 +126,144 @@ rule index_bam:
 	shell:
 		"samtools index {input}"
 
-rule write_bam_list:
-	input:
-		expand("data/{sample}ndsg.bam", sample=SAMPLES)
-	output:
-		"data/bamlist.txt"
-	shell:
-		"printf '%s\n' {input} > {output}"
+# rule write_bam_list:
+# 	input:
+# 		expand("workflow/data/{sample}ndsg.bam", sample=SAMPLES)
+# 	output:
+# 		"workflow/data/bamlist.txt"
+# 	shell:
+# 		"printf '%s\n' {input} > {output}"
 
 #Checkpoint - a number of regions files are created in directory 'data/regions'
 #Files used as input for the freebayes variant calling
 checkpoint generate_regions:
 	input:
-		bam="data/S1ndsg.bam",
-		bai="data/S1ndsg.bam.bai"
+		bam="workflow/data/S1ndsg.bam",
+		bai="workflow/data/S1ndsg.bam.bai"
 	output:
-		directory("data/regions")
+		directory("workflow/data/regions")
 	conda:
 		"bawmem2"
 	shell:
-		"bash scripts/generate_regions.sh {input.bam} {REGION_SIZE} {output}"
+		"bash workflow/scripts/generate_regions.sh {input.bam} {REGION_SIZE} {output}"
 
 rule variant_calling_freebayes:
 	input:
-		bams = "data/{sample}ndsg.bam",
-		index = "data/{sample}ndsg.bam.bai",
+		bam = "workflow/data/{sample}ndsg.bam",
+		index = "workflow/data/{sample}ndsg.bam.bai",
 		ref = REFERENCE,
-		bam_list = "data/bamlist.txt",
-		regions = "data/regions/{region}.bed"
+		# bam_list = "workflow/data/bamlist.txt",
+		regions = "workflow/data/regions/{region}.bed"
 	output:
-		temp("data/vcfs/{sample}.split.{region}.vcf")
-	log:
-		"logs/VariantCallingFreebayes/{sample}.split.{region}.log"
+		temp("workflow/data/vcfs/{sample}.split.{region}.vcf")
 	params:
 		ploidy = lambda wildcards: PLOIDY[wildcards.sample]
 	conda:
 		"freebayes"
 	shell:
 		"freebayes -f {input.ref}"
-		" -t {input.regions} -L {input.bam_list}"
+		" -t {input.regions} -b {input.bam}"
 		" -p {params.ploidy} --use-best-n-alleles 2 --pooled-discrete"
-		" --haplotype-length 0 --min-alternate-fraction 0.05"
-		" > {output} 2> {log}"
+		" --haplotype-length 0 --min-alternate-fraction 0 --min-alternate-count 2" 
+		" > {output}"
+
 
 rule filter_vcf:
 	input:
-		"data/vcfs/{sample}.split.{region}.vcf"
+		"workflow/data/vcfs/{sample}.split.{region}.vcf"
 	output:
-		"data/vcfs/{sample}.split.{region}.filt.vcf"
+		temp("workflow/data/vcfs/{sample}.split.{region}.f.vcf.gz")
 	envmodules:
 		"roslin/bcftools/1.20"
 	shell:
 		"bcftools filter -i 'QUAL>10' -o {output} {input}"
 
-# Input function for rule concat_vcfs #
+rule index_filtered_vcf:
+	input:
+		"workflow/data/vcfs/{sample}.split.{region}.f.vcf.gz"
+	output:
+		temp("workflow/data/vcfs/{sample}.split.{region}.f.vcf.gz.csi")
+	envmodules:
+		"roslin/bcftools/1.20"
+	shell:
+		"bcftools index {input}"
+
+##### Input functions for rule concat_vcfs #####
 # 'region' wildcard is produced by the checkpoint 'generate_regions' (e.g. NC_035232.1-1)
-# this function gets the regions and plugs this into the vcf files
-# returns a list of vcf files to be concatenated
+# This function gets the regions and plugs this into the vcf files
+# Returns a list of vcf files to be concatenated
+# Also returns indexed vcf files - needed for concat_vcfs rule
+# 	and temp files are deleted after concatenation
 
 def regions_for_concat(wildcards):
 	checkpoint_output = checkpoints.generate_regions.get(sample=wildcards.sample).output[0]
 	REGIONS = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
 
-	return expand("data/vcfs/{{sample}}.split.{region}.filt.vcf",
+	## Sort regions to ensure correct order for concatenation (?)
+
+	return expand("workflow/data/vcfs/{{sample}}.split.{region}.f.vcf.gz",
 		region=REGIONS)
+
+def ix_regions_for_concat(wildcards):
+	checkpoint_output = checkpoints.generate_regions.get(sample=wildcards.sample).output[0]
+	REGIONS = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
+
+	return expand("workflow/data/vcfs/{{sample}}.split.{region}.f.vcf.gz.csi",
+		region=REGIONS) #TODO: Not explicitly called - may have to delete manually after concat
+
+def variant_calling_outputs(wildcards):
+	checkpoint_output = checkpoints.generate_regions.get(sample=wildcards.sample).output[0]
+	REGIONS = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
+
+	return expand("workflow/data/vcfs/{{sample}}.split.{region}.vcf",
+		region=REGIONS)
+
+##################################################################################
 
 rule concat_vcfs:
 	input:
-		vcfs = regions_for_concat
+		vcfs = regions_for_concat,
+		index = ix_regions_for_concat,
+		temp_outputs = variant_calling_outputs
 	output:
-		"data/vcfs/{sample}.filt.concat.vcf"
-	conda:
-		"bcftools"
+		concat=temp("workflow/data/vcfs/{sample}.fc.vcf.gz"),
+		index=temp("workflow/data/vcfs/{sample}.fc.vcf.gz.csi")
+	envmodules:
+		"roslin/bcftools/1.20"
 	shell:
-		"echo {input.vcfs} && "
-		"bcftools concat -o {output} {input.vcfs}"
+		"bcftools concat --allow-overlaps -o {output.concat} {input.vcfs} &&" ## -a where regions overlap - TODO fix regions generation
+		" bcftools index {output.concat}"
 
-rule compress_vcf:
+rule merge_vcfs:
 	input:
-		"data/vcfs/{sample}.filt.concat.vcf"
+		concat=expand("workflow/data/vcfs/{sample}.fc.vcf.gz", sample=SAMPLES),
+		index=expand("workflow/data/vcfs/{sample}.fc.vcf.gz.csi", sample=SAMPLES)
 	output:
-		"data/vcfs/{sample}.vcf.gz"
-	conda:
-		"bcftools"
+		merge="workflow/data/vcfs/all_samples.fcm.vcf.gz",
+		index="workflow/data/vcfs/all_samples.fcm.vcf.gz.csi"
+	envmodules:
+		"roslin/bcftools/1.20"
 	shell:
-		"bgzip -c {input} > {output} &&"
-		" bcftools index {output}"
+		"bcftools merge -o {output.merge} {input.concat} &&"
+		" bcftools index {output.merge}"
+
+rule filter_ROI_vcfs:
+	input:
+		vcfs = "workflow/data/vcfs/all_samples.fcm.vcf.gz",
+		regions = "gnm/goodRegionsBSF.bed"
+	output:
+		"workflow/data/all_samples.fcmROI.vcf.gz"
+	envmodules:
+		"roslin/bcftools/1.20"
+	shell:
+		"bcftools view -m2 -M2 -v snps -R {input.regions} -o {output} -Oz {input.vcfs}"
+
+rule count_alleles:
+	input:
+		"workflow/data/all_samples.fcmROI.vcf.gz"
+	output:
+		"workflow/data/allele_counts.txt"
+	envmodules:
+		"roslin/bcftools/1.20"
+	shell:
+		"bcftools query -f '%CHROM\\t%POS[\\t%SAMPLE\\t%AD]\\n' {input} > {output}"

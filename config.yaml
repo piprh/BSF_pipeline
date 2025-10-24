@@ -1,0 +1,4 @@
+#Reference fasta for bwa alignment
+REFERENCE: /exports/cmvm/eddie/eb/groups/HighlanderLab/share/BSFdataForXu/refernce/genome.fa
+#Region size for splitting vcf files in rule generate_regions
+REGION_SIZE: 1000000
