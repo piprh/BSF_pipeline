@@ -1,19 +1,23 @@
 __author__ = "Pip Hill"
 __version__ = "1.0.0"
 
+#Config file path
+configfile: "config.yaml"
 
-SAMPLES = ["S1", "S2", "S3"]
-REGION_SIZE = 1000000
-REFERENCE = "workflow/data/genome.fa"
-PLOIDY = {"S1": 100, "S2": 100, "S3": 48}  # Variable ploidy values
+REFERENCE = config["REFERENCE"]
+SAMPLES = config["SAMPLES"]
+PLOIDY = config["PLOIDY"]
+REGION_SIZE = config["REGION_SIZE"]
+
 wildcard_constraints:
-	sample="|".join(SAMPLES),
+	sample="|".join(SAMPLES), # e.g. S1|S2|S3
 	region = r".*\.[0-9]+-[0-9]+" # e.g. NC_035232.1-1
 
 rule all:
 	input:
 		expand("workflow/data/{sample}ndsg.bam", sample=SAMPLES),
-		"workflow/data/all_samples.fcmROI.vcf.gz"
+		"workflow/data/all_samples.fcmROI.vcf.gz",
+		"workflow/data/allele_counts.txt"
 		
 rule bwa_index:
 	input:
@@ -211,12 +215,12 @@ def ix_regions_for_concat(wildcards):
 	return expand("workflow/data/vcfs/{{sample}}.split.{region}.f.vcf.gz.csi",
 		region=REGIONS) #TODO: Not explicitly called - may have to delete manually after concat
 
-def variant_calling_outputs(wildcards):
-	checkpoint_output = checkpoints.generate_regions.get(sample=wildcards.sample).output[0]
-	REGIONS = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
+# def variant_calling_outputs(wildcards):
+# 	checkpoint_output = checkpoints.generate_regions.get(sample=wildcards.sample).output[0]
+# 	REGIONS = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
 
-	return expand("workflow/data/vcfs/{{sample}}.split.{region}.vcf",
-		region=REGIONS)
+# 	return expand("workflow/data/vcfs/{{sample}}.split.{region}.vcf",
+# 		region=REGIONS)
 
 ##################################################################################
 
@@ -224,7 +228,7 @@ rule concat_vcfs:
 	input:
 		vcfs = regions_for_concat,
 		index = ix_regions_for_concat,
-		temp_outputs = variant_calling_outputs
+		#temp_outputs = variant_calling_outputs
 	output:
 		concat=temp("workflow/data/vcfs/{sample}.fc.vcf.gz"),
 		index=temp("workflow/data/vcfs/{sample}.fc.vcf.gz.csi")
@@ -266,4 +270,4 @@ rule count_alleles:
 	envmodules:
 		"roslin/bcftools/1.20"
 	shell:
-		"bcftools query -f '%CHROM\\t%POS[\\t%SAMPLE\\t%AD]\\n' {input} > {output}"
+		"bcftools query -f '%CHROM\\t%POS[\\t%AD]\\n' {input} > {output}"
