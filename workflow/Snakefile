@@ -15,9 +15,9 @@ wildcard_constraints:
 
 rule all:
 	input:
-		expand("workflow/data/{sample}ndsg.bam", sample=SAMPLES),
-		"workflow/data/all_samples.fcmROI.vcf.gz",
-		"workflow/data/allele_counts.txt"
+		expand("workflow/data/vcfs/{sample}.fc.vcf.gz", sample=SAMPLES),
+		expand("workflow/data/logs/{sample}.ROI.done", sample = SAMPLES),
+		expand("workflow/data/logs/{sample}.count.done", sample = SAMPLES)
 		
 rule bwa_index:
 	input:
@@ -39,8 +39,8 @@ rule bwa_index:
 rule bwa_map:
 	input:
 		index="workflow/data/genome.bwt.2bit.64",
-		sample1="workflow/data/{sample}_reads10M_1.fq.gz",
-		sample2="workflow/data/{sample}_reads10M_2.fq.gz"
+		read1=config["READ1"],
+		read2=config["READ2"]
 	output:
 		temp("workflow/data/{sample}.bam")
 	conda:
@@ -49,7 +49,7 @@ rule bwa_map:
 		runtime = 30,
 		mem_mb = 30000
 	shell:
-		"bwa-mem2 mem workflow/data/genome {input.sample1} {input.sample2} | samtools view -b > {output}"
+		"bwa-mem2 mem workflow/data/genome {input.read1} {input.read2} | samtools view -b > {output}"
 
 rule sort_name:
 	input:
@@ -130,14 +130,6 @@ rule index_bam:
 	shell:
 		"samtools index {input}"
 
-# rule write_bam_list:
-# 	input:
-# 		expand("workflow/data/{sample}ndsg.bam", sample=SAMPLES)
-# 	output:
-# 		"workflow/data/bamlist.txt"
-# 	shell:
-# 		"printf '%s\n' {input} > {output}"
-
 #Checkpoint - a number of regions files are created in directory 'data/regions'
 #Files used as input for the freebayes variant calling
 checkpoint generate_regions:
@@ -156,41 +148,29 @@ rule variant_calling_freebayes:
 		bam = "workflow/data/{sample}ndsg.bam",
 		index = "workflow/data/{sample}ndsg.bam.bai",
 		ref = REFERENCE,
-		# bam_list = "workflow/data/bamlist.txt",
 		regions = "workflow/data/regions/{region}.bed"
+		
 	output:
-		temp("workflow/data/vcfs/{sample}.split.{region}.vcf")
+		vcf = temp("workflow/data/vcfs/{sample}.split.{region}.vcf"),
+		filter = temp("workflow/data/vcfs/{sample}.split.{region}.f.vcf.gz"),
+		index = temp("workflow/data/vcfs/{sample}.split.{region}.f.vcf.gz.csi")
 	params:
 		ploidy = lambda wildcards: PLOIDY[wildcards.sample]
 	conda:
 		"freebayes"
+	envmodules:
+		"roslin/bcftools/1.20"
 	shell:
 		"freebayes -f {input.ref}"
 		" -t {input.regions} -b {input.bam}"
 		" -p {params.ploidy} --use-best-n-alleles 2 --pooled-discrete"
 		" --haplotype-length 0 --min-alternate-fraction 0 --min-alternate-count 2" 
-		" > {output}"
+		" > {output.vcf}"
+		#Filtering step - keep only variants with QUAL > 10
+		" && bcftools filter -i 'QUAL>10' -o {output.filter} {output.vcf}"
+		" && bcftools index {output.filter}"
 
-
-rule filter_vcf:
-	input:
-		"workflow/data/vcfs/{sample}.split.{region}.vcf"
-	output:
-		temp("workflow/data/vcfs/{sample}.split.{region}.f.vcf.gz")
-	envmodules:
-		"roslin/bcftools/1.20"
-	shell:
-		"bcftools filter -i 'QUAL>10' -o {output} {input}"
-
-rule index_filtered_vcf:
-	input:
-		"workflow/data/vcfs/{sample}.split.{region}.f.vcf.gz"
-	output:
-		temp("workflow/data/vcfs/{sample}.split.{region}.f.vcf.gz.csi")
-	envmodules:
-		"roslin/bcftools/1.20"
-	shell:
-		"bcftools index {input}"
+##################################################################################
 
 ##### Input functions for rule concat_vcfs #####
 # 'region' wildcard is produced by the checkpoint 'generate_regions' (e.g. NC_035232.1-1)
@@ -203,8 +183,6 @@ def regions_for_concat(wildcards):
 	checkpoint_output = checkpoints.generate_regions.get(sample=wildcards.sample).output[0]
 	REGIONS = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
 
-	## Sort regions to ensure correct order for concatenation (?)
-
 	return expand("workflow/data/vcfs/{{sample}}.split.{region}.f.vcf.gz",
 		region=REGIONS)
 
@@ -213,14 +191,7 @@ def ix_regions_for_concat(wildcards):
 	REGIONS = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
 
 	return expand("workflow/data/vcfs/{{sample}}.split.{region}.f.vcf.gz.csi",
-		region=REGIONS) #TODO: Not explicitly called - may have to delete manually after concat
-
-# def variant_calling_outputs(wildcards):
-# 	checkpoint_output = checkpoints.generate_regions.get(sample=wildcards.sample).output[0]
-# 	REGIONS = glob_wildcards(os.path.join(checkpoint_output, "{region}.bed")).region
-
-# 	return expand("workflow/data/vcfs/{{sample}}.split.{region}.vcf",
-# 		region=REGIONS)
+		region=REGIONS)
 
 ##################################################################################
 
@@ -228,14 +199,13 @@ rule concat_vcfs:
 	input:
 		vcfs = regions_for_concat,
 		index = ix_regions_for_concat,
-		#temp_outputs = variant_calling_outputs
 	output:
-		concat=temp("workflow/data/vcfs/{sample}.fc.vcf.gz"),
-		index=temp("workflow/data/vcfs/{sample}.fc.vcf.gz.csi")
+		concat="workflow/data/vcfs/{sample}.fc.vcf.gz",
+		index="workflow/data/vcfs/{sample}.fc.vcf.gz.csi"
 	envmodules:
 		"roslin/bcftools/1.20"
 	shell:
-		"bcftools concat --allow-overlaps -o {output.concat} {input.vcfs} &&" ## -a where regions overlap - TODO fix regions generation
+		"bcftools concat --allow-overlaps -o {output.concat} {input.vcfs} &&"
 		" bcftools index {output.concat}"
 
 rule merge_vcfs:
@@ -244,30 +214,36 @@ rule merge_vcfs:
 		index=expand("workflow/data/vcfs/{sample}.fc.vcf.gz.csi", sample=SAMPLES)
 	output:
 		merge="workflow/data/vcfs/all_samples.fcm.vcf.gz",
-		index="workflow/data/vcfs/all_samples.fcm.vcf.gz.csi"
+		index="workflow/data/vcfs/all_samples.fcm.vcf.gz.csi",
+		done = expand("workflow/data/logs/{sample}.merge.done", sample = SAMPLES)
 	envmodules:
 		"roslin/bcftools/1.20"
 	shell:
 		"bcftools merge -o {output.merge} {input.concat} &&"
-		" bcftools index {output.merge}"
+		" bcftools index {output.merge} &&"
+		" touch {output.done}"
 
 rule filter_ROI_vcfs:
 	input:
 		vcfs = "workflow/data/vcfs/all_samples.fcm.vcf.gz",
 		regions = "gnm/goodRegionsBSF.bed"
 	output:
-		"workflow/data/all_samples.fcmROI.vcf.gz"
+		vcf = "workflow/data/all_samples.fcmROI.vcf.gz",
+		done = expand("workflow/data/logs/{sample}.ROI.done", sample = SAMPLES)
 	envmodules:
 		"roslin/bcftools/1.20"
 	shell:
-		"bcftools view -m2 -M2 -v snps -R {input.regions} -o {output} -Oz {input.vcfs}"
+		"bcftools view -m2 -M2 -v snps -R {input.regions} -o {output.vcf} -Oz {input.vcfs}"
+		" && touch {output.done}"
 
 rule count_alleles:
 	input:
 		"workflow/data/all_samples.fcmROI.vcf.gz"
 	output:
-		"workflow/data/allele_counts.txt"
+		tsv = "workflow/data/allele_counts.tsv",
+		done = expand("workflow/data/logs/{sample}.count.done", sample = SAMPLES)
 	envmodules:
 		"roslin/bcftools/1.20"
 	shell:
-		"bcftools query -f '%CHROM\\t%POS[\\t%AD]\\n' {input} > {output}"
+		"bcftools query -f '%CHROM\\t%POS[\\t%AC]\\n' {input} > {output}"
+		" && touch {output.done}"
