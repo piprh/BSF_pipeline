@@ -229,12 +229,16 @@ rule filter_ROI_vcfs:
 		regions = "gnm/goodRegionsBSF.bed"
 	output:
 		vcf = "workflow/data/all_samples.fcmROI.vcf.gz",
+		index = "workflow/data/all_samples.fcmROI.vcf.gz.csi",
 		done = expand("workflow/data/logs/{sample}.ROI.done", sample = SAMPLES)
 	envmodules:
 		"roslin/bcftools/1.20"
 	shell:
 		"bcftools view -m2 -M2 -v snps -R {input.regions} -o {output.vcf} -Oz {input.vcfs}"
+		" && bcftools index {output.vcf}"
 		" && touch {output.done}"
+
+## bcftools stats
 
 rule count_alleles:
 	input:
