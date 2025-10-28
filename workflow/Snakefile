@@ -22,11 +22,11 @@ rule bwa_index:
 	input:
 		ref=REFERENCE
 	output:
-		"workflow/data/genome.0123",
-		"workflow/data/genome.amb",
-		"workflow/data/genome.ann",
-		"workflow/data/genome.bwt.2bit.64",
-		"workflow/data/genome.pac"
+		"workflow/data/reference/genome.0123",
+		"workflow/data/reference/genome.amb",
+		"workflow/data/reference/genome.ann",
+		"workflow/data/reference/genome.bwt.2bit.64",
+		"workflow/data/reference/genome.pac"
 	conda:
 		"bawmem2"
 	resources:
@@ -152,16 +152,11 @@ checkpoint generate_regions:
 
 rule variant_calling_freebayes:
 	input:
-		# bam = "workflow/data/{sample}ndsg.bam",
-		# index = "workflow/data/{sample}ndsg.bam.bai",
 		ref = REFERENCE,
 		bam_list = "workflow/data/bamlist.txt",
 		regions = "workflow/data/regions/{region}.bed"
 	output:
-		#temp("workflow/data/vcfs/{sample}.split.{region}.vcf")
 		temp("workflow/data/vcfs/all_samples.split.{region}.vcf")
-	# params:
-	# 	ploidy = lambda wildcards: PLOIDY[wildcards.sample]
 	conda:
 		"freebayes"
 	shell:
@@ -171,7 +166,7 @@ rule variant_calling_freebayes:
 		" --use-best-n-alleles 2 --pooled-discrete"
 		" --haplotype-length 0 --min-alternate-fraction 0 --min-alternate-count 2" 
 		" > {output}"
-		" && rm workflow/data/regions/{region}.bed"
+		" && rm {input.regions}"  # Remove region bed file after use to save space
 
 
 rule filter_vcf:
