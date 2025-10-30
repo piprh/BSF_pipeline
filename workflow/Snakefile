@@ -249,5 +249,6 @@ rule count_alleles:
 	envmodules:
 		"roslin/bcftools/1.20"
 	shell:
-		"bcftools query -f '%CHROM\\t%POS[\\t%AC]\\n' {input} > {output.tsv}"
+		#"bcftools query -f '%CHROM\\t%POS[\\t%AC]\\n' {input} > {output.tsv}"
+                "bcftools +dosage {input} -- -t GT > {output.tsv}"
 		" && touch {output.done}"
