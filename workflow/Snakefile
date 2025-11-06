@@ -1,6 +1,9 @@
 __author__ = "Pip Hill"
 __version__ = "1.0.0"
 
+
+shell.executable("/usr/bin/bash") # for $'...' expansion in dups rule
+
 #Config file path
 configfile: "config.yaml"
 
@@ -8,6 +11,9 @@ REFERENCE = config["REFERENCE"]
 SAMPLES = config["SAMPLES"]
 PLOIDY = config["PLOIDY"]
 REGION_SIZE = config["REGION_SIZE"]
+
+
+
 
 wildcard_constraints:
 	sample="|".join(SAMPLES), # e.g. S1|S2|S3
@@ -48,8 +54,10 @@ rule bwa_map:
 	resources:
 		runtime = 30,
 		mem_mb = 30000
+	params:
+		rg=r"@RG\tID:{sample}\tSM:{sample}\tLB:{sample}\tPL:{sample}"
 	shell:
-		"bwa-mem2 mem workflow/data/genome {input.read1} {input.read2} | samtools view -b > {output}"
+		"bwa-mem2 mem -R '{params.rg}' workflow/data/genome {input.read1} {input.read2} | samtools view -b > {output}"
 
 rule sort_name:
 	input:
@@ -93,7 +101,7 @@ rule sort_pos:
 	input:
 		"workflow/data/{sample}nd.bam"
 	output:
-		temp("workflow/data/{sample}nds.bam")
+		temp("workflow/data/{sample}ndsg.bam")
 	conda:
 		"bawmem2"
 	resources:
@@ -102,21 +110,7 @@ rule sort_pos:
 	shell:
 		"samtools sort -o {output} {input}"
 
-rule add_RG_array:
-	input:
-		"workflow/data/{sample}nds.bam"
-	output:
-		"workflow/data/{sample}ndsg.bam"
-	conda:
-		"bawmem2"
-	resources:
-		runtime = 30,
-		mem_mb = 10000
-	shell:
-		"samtools addreplacerg"
-		" -r ID:G{wildcards.sample} -r LB:G{wildcards.sample} -r SM:G{wildcards.sample} " ##
-		"-o {output} {input}"
-		
+
 rule index_bam:
 	input:
 		"workflow/data/{sample}ndsg.bam"
