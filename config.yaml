@@ -4,8 +4,8 @@ REFERENCE: /exports/cmvm/eddie/eb/groups/HighlanderLab/share/BSFdataForXu/refern
 SAMPLES: ["S1", "S2", S3]
 PLOIDY: {"S1": 100, "S2": 100, "S3": 48}
 #Sample fastq file paths
-READ1: "workflow/data/{sample}_reads10M_1.fq.gz"
-READ2: "workflow/data/{sample}_reads10M_2.fq.gz"
+READ1: "/exports/cmvm/eddie/eb/groups/HighlanderLab/share/BSFdataForXu/pooled_seq/{sample}reads10M_1.fq.gz"
+READ2: "/exports/cmvm/eddie/eb/groups/HighlanderLab/share/BSFdataForXu/pooled_seq/{sample}reads10M_2.fq.gz"
 #Region size for splitting vcf files in rule generate_regions
 REGION_SIZE: 1000000
 
