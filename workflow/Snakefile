@@ -59,25 +59,25 @@ rule bwa_map:
 	shell:
 		"bwa-mem2 mem -R '{params.rg}' workflow/data/genome {input.read1} {input.read2} | samtools view -b > {output}"
 
-rule sort_name:
-	input:
-		"workflow/data/{sample}.bam"
-	output:
-		temp("workflow/data/{sample}n.bam")
-	conda:
-		"bawmem2"
-	resources:
-		runtime = 10,
-		mem_mb = 8000
-	shell:
-		"samtools sort -n -o {output} {input}"
+#rule sort_name:
+#	input:
+#		"workflow/data/{sample}.bam"
+#	output:
+#		temp("workflow/data/{sample}n.bam")
+#	conda:
+#		"bawmem2"
+#	resources:
+#		runtime = 10,
+#		mem_mb = 8000
+#	shell:
+#		"samtools sort -n -o {output} {input}"
 
 rule dups:
 	input:
-		"workflow/data/{sample}n.bam"
+		"workflow/data/{sample}s.bam"
 	output:
-		bam = temp("workflow/data/{sample}nd.bam"),
-		metrics = temp("workflow/data/{sample}nd.metrics.txt")
+		bam = "workflow/data/{sample}sd.bam",
+		metrics = "workflow/data/{sample}sd.dubstats.txt"
 	conda:
 		"bawmem2"
 	envmodules:
@@ -99,9 +99,9 @@ rule dups:
     
 rule sort_pos:
 	input:
-		"workflow/data/{sample}nd.bam"
+		"workflow/data/{sample}.bam"
 	output:
-		temp("workflow/data/{sample}ndsg.bam")
+		temp("workflow/data/{sample}s.bam")
 	conda:
 		"bawmem2"
 	resources:
@@ -113,9 +113,9 @@ rule sort_pos:
 
 rule index_bam:
 	input:
-		"workflow/data/{sample}ndsg.bam"
+		"workflow/data/{sample}sd.bam"
 	output:
-		"workflow/data/{sample}ndsg.bam.bai"
+		"workflow/data/{sample}sd.bam.bai"
 	conda:
 		"bawmem2"
 	resources:
@@ -124,12 +124,27 @@ rule index_bam:
 	shell:
 		"samtools index {input}"
 
+rule bam_stats:
+	input:
+		bam="workflow/data/{sample}sd.bam",
+		bai="workflow/data/{sample}sd.bam.bai"
+	output:
+		"workflow/data/{sample}sd.bam.stats"
+	conda:
+		"bawmem2"
+	resources:
+		runtime=60,
+		mem_mb= 8000
+	shell:
+		"samtools stats {input.bam} > {output}"
+		
+
 #Checkpoint - a number of regions files are created in directory 'data/regions'
 #Files used as input for the freebayes variant calling
 checkpoint generate_regions:
 	input:
-		bam="workflow/data/S1ndsg.bam",
-		bai="workflow/data/S1ndsg.bam.bai"
+		bam="workflow/data/S1sd.bam",
+		bai="workflow/data/S1sd.bam.bai"
 	output:
 		directory("workflow/data/regions")
 	conda:
@@ -139,10 +154,11 @@ checkpoint generate_regions:
 
 rule variant_calling_freebayes:
 	input:
-		bam = "workflow/data/{sample}ndsg.bam",
-		index = "workflow/data/{sample}ndsg.bam.bai",
+		bam = "workflow/data/{sample}sd.bam",
+		index = "workflow/data/{sample}sd.bam.bai",
 		ref = REFERENCE,
-		regions = "workflow/data/regions/{region}.bed"
+		regions = "workflow/data/regions/{region}.bed",
+		stats = "workflow/data/{sample}sd.bam.stats" # to make sure it is generated
 		
 	output:
 		vcf = temp("workflow/data/vcfs/{sample}.split.{region}.vcf"),

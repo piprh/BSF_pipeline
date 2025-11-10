@@ -1,6 +1,9 @@
 __author__ = "Pip Hill"
 __version__ = "1.0.0"
 
+
+shell.executable("/usr/bin/bash") # for $'...' expansion in dups rule
+
 #Config file path
 configfile: "config.yaml"
 
@@ -8,6 +11,9 @@ REFERENCE = config["REFERENCE"]
 SAMPLES = config["SAMPLES"]
 PLOIDY = config["PLOIDY"]
 REGION_SIZE = config["REGION_SIZE"]
+
+
+
 
 wildcard_constraints:
 	sample="|".join(SAMPLES), # e.g. S1|S2|S3
@@ -48,28 +54,30 @@ rule bwa_map:
 	resources:
 		runtime = 30,
 		mem_mb = 30000
+	params:
+		rg=r"@RG\tID:{sample}\tSM:{sample}\tLB:{sample}\tPL:{sample}"
 	shell:
-		"bwa-mem2 mem workflow/data/genome {input.read1} {input.read2} | samtools view -b > {output}"
+		"bwa-mem2 mem -R '{params.rg}' workflow/data/genome {input.read1} {input.read2} | samtools view -b > {output}"
 
-rule sort_name:
-	input:
-		"workflow/data/{sample}.bam"
-	output:
-		temp("workflow/data/{sample}n.bam")
-	conda:
-		"bawmem2"
-	resources:
-		runtime = 10,
-		mem_mb = 8000
-	shell:
-		"samtools sort -n -o {output} {input}"
+#rule sort_name:
+#	input:
+#		"workflow/data/{sample}.bam"
+#	output:
+#		temp("workflow/data/{sample}n.bam")
+#	conda:
+#		"bawmem2"
+#	resources:
+#		runtime = 10,
+#		mem_mb = 8000
+#	shell:
+#		"samtools sort -n -o {output} {input}"
 
 rule dups:
 	input:
-		"workflow/data/{sample}n.bam"
+		"workflow/data/{sample}s.bam"
 	output:
-		bam = temp("workflow/data/{sample}nd.bam"),
-		metrics = temp("workflow/data/{sample}nd.metrics.txt")
+		bam = "workflow/data/{sample}sd.bam",
+		metrics = "workflow/data/{sample}sd.metrics.txt"
 	conda:
 		"bawmem2"
 	envmodules:
@@ -91,9 +99,9 @@ rule dups:
     
 rule sort_pos:
 	input:
-		"workflow/data/{sample}nd.bam"
+		"workflow/data/{sample}.bam"
 	output:
-		temp("workflow/data/{sample}nds.bam")
+		temp("workflow/data/{sample}s.bam")
 	conda:
 		"bawmem2"
 	resources:
@@ -102,26 +110,12 @@ rule sort_pos:
 	shell:
 		"samtools sort -o {output} {input}"
 
-rule add_RG_array:
-	input:
-		"workflow/data/{sample}nds.bam"
-	output:
-		"workflow/data/{sample}ndsg.bam"
-	conda:
-		"bawmem2"
-	resources:
-		runtime = 30,
-		mem_mb = 10000
-	shell:
-		"samtools addreplacerg"
-		" -r ID:G{wildcards.sample} -r LB:G{wildcards.sample} -r SM:G{wildcards.sample} " ##
-		"-o {output} {input}"
-		
+
 rule index_bam:
 	input:
-		"workflow/data/{sample}ndsg.bam"
+		"workflow/data/{sample}sd.bam"
 	output:
-		"workflow/data/{sample}ndsg.bam.bai"
+		"workflow/data/{sample}sd.bam.bai"
 	conda:
 		"bawmem2"
 	resources:
@@ -134,8 +128,8 @@ rule index_bam:
 #Files used as input for the freebayes variant calling
 checkpoint generate_regions:
 	input:
-		bam="workflow/data/S1ndsg.bam",
-		bai="workflow/data/S1ndsg.bam.bai"
+		bam="workflow/data/S1sd.bam",
+		bai="workflow/data/S1sd.bam.bai"
 	output:
 		directory("workflow/data/regions")
 	conda:
@@ -145,8 +139,8 @@ checkpoint generate_regions:
 
 rule variant_calling_freebayes:
 	input:
-		bam = "workflow/data/{sample}ndsg.bam",
-		index = "workflow/data/{sample}ndsg.bam.bai",
+		bam = "workflow/data/{sample}sd.bam",
+		index = "workflow/data/{sample}sd.bam.bai",
 		ref = REFERENCE,
 		regions = "workflow/data/regions/{region}.bed"
 		
