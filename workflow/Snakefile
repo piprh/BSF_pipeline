@@ -21,10 +21,11 @@ wildcard_constraints:
 
 rule all:
 	input:
-		expand("workflow/data/vcfs/{sample}.fc.vcf.gz", sample=SAMPLES),
-		expand("workflow/data/logs/{sample}.ROI.done", sample = SAMPLES),
-		expand("workflow/data/logs/{sample}.count.done", sample = SAMPLES)
+		expand("workflow/data/vcfs/{sample}.fc.vcf.gz", sample=SAMPLES), #Variant calls for all samples, rule concat_vcfs
+		expand("workflow/data/logs/{sample}.ROI.done", sample = SAMPLES), #Filtering to regions of interest, rule filter_ROI_vcfs
+		expand("workflow/data/logs/{sample}.count.done", sample = SAMPLES) #Counting alleles, rule count_alleles
 		
+### Indexing the reference genome ###
 rule bwa_index:
 	input:
 		ref=REFERENCE
@@ -42,6 +43,7 @@ rule bwa_index:
 	shell:
 		"bwa-mem2 index -p workflow/data/genome {input.ref}"
 
+### Mapping reads to reference genome ###
 rule bwa_map:
 	input:
 		index="workflow/data/genome.bwt.2bit.64",
@@ -72,6 +74,7 @@ rule bwa_map:
 #	shell:
 #		"samtools sort -n -o {output} {input}"
 
+### Mark duplicates ###
 rule dups:
 	input:
 		"workflow/data/{sample}s.bam"
@@ -97,6 +100,7 @@ rule dups:
         " --METRICS_FILE {output.metrics}"  # Output metrics
 		" {params.extra}"  # Defined parameters
     
+### Sort bam by position ###
 rule sort_pos:
 	input:
 		"workflow/data/{sample}.bam"
@@ -110,7 +114,7 @@ rule sort_pos:
 	shell:
 		"samtools sort -o {output} {input}"
 
-
+### Index bam ###
 rule index_bam:
 	input:
 		"workflow/data/{sample}sd.bam"
@@ -124,6 +128,7 @@ rule index_bam:
 	shell:
 		"samtools index {input}"
 
+### Generate stats for bam###
 rule bam_stats:
 	input:
 		bam="workflow/data/{sample}sd.bam",
@@ -141,10 +146,11 @@ rule bam_stats:
 
 #Checkpoint - a number of regions files are created in directory 'data/regions'
 #Files used as input for the freebayes variant calling
+### Generate regions ###
 checkpoint generate_regions:
 	input:
-		bam="workflow/data/S1sd.bam",
-		bai="workflow/data/S1sd.bam.bai"
+		bam=f"workflow/data/{SAMPLES[0]}ndsg.bam",
+		bai=f"workflow/data/{SAMPLES[0]}ndsg.bam.bai"
 	output:
 		directory("workflow/data/regions")
 	conda:
@@ -152,6 +158,7 @@ checkpoint generate_regions:
 	shell:
 		"bash workflow/scripts/generate_regions.sh {input.bam} {REGION_SIZE} {output}"
 
+### Variant calling with freebayes ###
 rule variant_calling_freebayes:
 	input:
 		bam = "workflow/data/{sample}sd.bam",
@@ -205,6 +212,7 @@ def ix_regions_for_concat(wildcards):
 
 ##################################################################################
 
+### Concatenate vcf files per sample ###
 rule concat_vcfs:
 	input:
 		vcfs = regions_for_concat,
@@ -218,6 +226,8 @@ rule concat_vcfs:
 		"bcftools concat --allow-overlaps -o {output.concat} {input.vcfs} &&"
 		" bcftools index {output.concat}"
 
+
+### Merge vcf files from all samples ###
 rule merge_vcfs:
 	input:
 		concat=expand("workflow/data/vcfs/{sample}.fc.vcf.gz", sample=SAMPLES),
@@ -233,6 +243,8 @@ rule merge_vcfs:
 		" bcftools index {output.merge} &&"
 		" touch {output.done}"
 
+
+### Filter merged vcf to regions of interest ###
 rule filter_ROI_vcfs:
 	input:
 		vcfs = "workflow/data/vcfs/all_samples.fcm.vcf.gz",
@@ -248,7 +260,7 @@ rule filter_ROI_vcfs:
 		" && bcftools index {output.vcf}"
 		" && touch {output.done}"
 
-## bcftools stats
+### Count alleles in filtered vcf ###
 
 rule count_alleles:
 	input:

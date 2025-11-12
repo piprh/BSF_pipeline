@@ -10,7 +10,16 @@
 <!-- GETTING STARTED -->
 ## Getting Started
 
-Follow the instruction on the [https://www.wiki.ed.ac.uk/spaces/SandboxWiki/pages/484051637/How+to+submit+jobs+on+Eddie+cluster+with+Snakemake] (Eddie wiki) to set up an SGE cluster snakemake profile which is used to allow Snakemake to submit jobs to Eddie.
+Follow the instruction on the [Eddie wiki](https://www.wiki.ed.ac.uk/spaces/SandboxWiki/pages/484051637/How+to+submit+jobs+on+Eddie+cluster+with+Snakemake) to set up an SGE cluster snakemake profile which is used to allow Snakemake to submit jobs to Eddie.
+
+In addition to the modifications, replace:
+  ```sh
+  print(shell_stdout.decode().strip())
+  ```
+with:
+  ```sh
+  print(shell_stdout.strip())
+  ```
 
 ### Prerequisites
 
